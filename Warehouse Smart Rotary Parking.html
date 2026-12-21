@@ -1,0 +1,693 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Warehouse — Smart Rotary Parking</title>
+<meta name="claude:search" content="Interactive 3D digital twin of a car-rental warehouse with automated vertical rotary parking towers (500 to 1000 cars) in nine brand zones: Mercedes-Benz, BMW, Audi, Range Rover, Toyota, Hyundai, Nissan, Chevrolet, Geely. Orbit, zoom, top and interior views, live occupancy dashboard, tower rotation and car entry and exit simulation.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0d1117;--p1:#141a22;--p2:#1a222d;--bd:#263243;--tx:#e6edf5;--mut:#8a9bb0;--ok:#22e06b;--bad:#ff4040;--acc:#fbbf24}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--tx);font-family:'Tajawal',system-ui,sans-serif}
+</style>
+</head>
+<body>
+<div class="app">
+  <section class="viewer" id="viewer">
+    <canvas id="c"></canvas>
+    <div id="boot">جاري تحميل النموذج ثلاثي الأبعاد…</div>
+    <div id="toolbar-root"></div>
+    <div id="popup-root"></div>
+    <div class="legend"><span><i style="background:var(--ok)"></i>فارغ</span><span><i style="background:var(--bad)"></i>مشغول</span><span class="hint">اسحب للتدوير · عجلة الماوس للتكبير · اضغط على موقف أو لوحة وكالة</span></div>
+  </section>
+  <aside class="panel" id="panel-root"></aside>
+</div>
+
+<style>
+.app{display:grid;grid-template-columns:minmax(0,1fr) 450px;height:100vh;direction:ltr}
+.viewer{position:relative;overflow:hidden;background:#0a0e14;min-height:360px}
+#c{width:100%;height:100%;display:block;touch-action:none}
+#boot{position:absolute;inset:0;display:grid;place-items:center;background:#0a0e14;color:var(--mut);font-size:18px;direction:rtl;z-index:5}
+.legend{position:absolute;right:12px;bottom:10px;display:flex;gap:14px;align-items:center;font-size:12px;color:#cbd5e1;background:#0b0f15cc;border:1px solid var(--bd);padding:6px 12px;border-radius:8px;direction:rtl;backdrop-filter:blur(4px)}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-left:6px;box-shadow:0 0 8px currentColor}
+.legend .hint{color:var(--mut)}
+.toolbar{position:absolute;top:10px;left:10px;right:10px;display:flex;flex-wrap:wrap;gap:6px;direction:rtl;z-index:3}
+.grp{display:flex;gap:4px;background:#0b0f15d9;border:1px solid var(--bd);padding:4px;border-radius:10px;backdrop-filter:blur(4px);flex-wrap:wrap}
+.tb{font:600 12.5px 'Tajawal',sans-serif;color:var(--tx);background:transparent;border:1px solid transparent;border-radius:7px;padding:6px 10px;cursor:pointer;display:inline-flex;gap:6px;align-items:center}
+.tb:hover{background:#ffffff14}
+.tb.on{background:var(--acc);color:#111;border-color:var(--acc)}
+.tb .dot{width:9px;height:9px;border-radius:2px;background:var(--c)}
+.tb.ag.on{background:var(--c);color:#fff;border-color:var(--c)}
+.popup{position:absolute;left:12px;bottom:12px;width:310px;background:#0b0f15f2;border:1px solid var(--bd);border-top:3px solid var(--c,var(--acc));border-radius:12px;padding:12px 14px;direction:rtl;z-index:4;box-shadow:0 10px 30px #0008}
+.popup h4{margin:0 0 6px;font-size:16px;display:flex;justify-content:space-between;align-items:center}
+.popup .x{background:none;border:0;color:var(--mut);font-size:18px;cursor:pointer}
+.popup table{width:100%;font-size:13px;border-collapse:collapse}
+.popup td{padding:3px 0;border-bottom:1px solid #ffffff10}
+.popup td:last-child{text-align:left;font-family:ui-monospace,Menlo,monospace;direction:ltr}
+.btn{font:700 13px 'Tajawal',sans-serif;border:0;border-radius:8px;padding:8px 12px;cursor:pointer;color:#0b0f15;background:var(--acc)}
+.btn.sec{background:#243142;color:var(--tx)}
+.btn.bad{background:#ff5a5a}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.led{display:inline-block;width:11px;height:11px;border-radius:50%;margin-left:6px;vertical-align:middle}
+.led.g{background:var(--ok);box-shadow:0 0 10px var(--ok)}.led.r{background:var(--bad);box-shadow:0 0 10px var(--bad)}
+
+.panel{direction:rtl;overflow:auto;background:var(--p1);border-right:1px solid var(--bd);padding:14px;display:flex;flex-direction:column;gap:12px}
+.hd{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.hd h1{font-size:17px;margin:0;line-height:1.3;font-weight:800;letter-spacing:.2px}
+.hd small{color:var(--mut);display:block;font-weight:500;font-size:12px;margin-top:2px}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{font-size:11px;font-weight:700;padding:3px 8px;border-radius:99px;border:1px solid var(--bd);color:var(--mut);white-space:nowrap}
+.chip.sim{color:var(--acc);border-color:#fbbf2466;background:#fbbf2410}
+.chip.wifi{color:var(--ok);border-color:#22e06b55}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.kpi{background:var(--p2);border:1px solid var(--bd);border-radius:10px;padding:8px 10px}
+.kpi b{display:block;font-size:24px;font-weight:800;font-variant-numeric:tabular-nums}
+.kpi span{font-size:11.5px;color:var(--mut)}
+.agrid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+.acard{text-align:right;font-family:inherit;color:var(--tx);background:var(--p2);border:1px solid var(--bd);border-right:4px solid var(--c);border-radius:10px;padding:9px 10px;cursor:pointer}
+.acard:hover{background:#202b39}.acard.on{outline:2px solid var(--c);background:#212d3c}
+.agrid{grid-template-columns:repeat(3,1fr)}.acard b{font-size:12.5px}.acard .ah span{font-size:10px}.am{font-size:10.5px}.acard .ah{display:flex;justify-content:space-between;align-items:baseline;gap:6px}
+.acard b{font-size:15px;letter-spacing:.5px}.acard .ah span{font-size:11px;color:var(--mut)}
+.bar{height:7px;border-radius:99px;background:#0c1118;margin:7px 0 5px;overflow:hidden}
+.bar u{display:block;height:100%;background:var(--c);border-radius:99px;transition:width .5s}
+.am{display:flex;justify-content:space-between;font-size:11.5px;color:var(--mut)}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--bd)}
+.tab{font:700 13px 'Tajawal',sans-serif;background:none;color:var(--mut);border:0;border-bottom:2px solid transparent;padding:8px 10px;cursor:pointer}
+.tab.on{color:var(--tx);border-color:var(--acc)}
+.sec{background:var(--p2);border:1px solid var(--bd);border-radius:10px;padding:10px 12px}
+.sec h3{margin:0 0 8px;font-size:14px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.sgrid{display:grid;grid-template-columns:repeat(6,1fr);gap:5px;direction:ltr}
+.sbtn{font:700 11px ui-monospace,Menlo,monospace;color:#fff;border:1px solid #0006;border-radius:7px;padding:5px 0;cursor:pointer;text-align:center;line-height:1.25}
+.sbtn small{display:block;font-weight:500;opacity:.85;font-size:9.5px}
+.sbtn.f{background:#12823f}.sbtn.o{background:#a82424}.sbtn.sel{outline:2px solid var(--acc)}
+table.t{width:100%;border-collapse:collapse;font-size:12.5px}
+table.t th{color:var(--mut);font-weight:500;text-align:right;padding:4px 2px;border-bottom:1px solid var(--bd)}
+table.t td{padding:4px 2px;border-bottom:1px solid #ffffff0d}
+.mono{font-family:ui-monospace,Menlo,monospace;direction:ltr;unicode-bidi:embed}
+.log{max-height:300px;overflow:auto;font-size:12.5px;display:flex;flex-direction:column;gap:4px}
+.log div{padding:5px 8px;border-radius:6px;background:#0f151d;border-right:3px solid var(--mut)}
+.log .in{border-color:var(--bad)}.log .out{border-color:var(--ok)}.log .sys{border-color:var(--acc)}
+.oled{display:block;image-rendering:pixelated;width:384px;max-width:100%;aspect-ratio:2/1;border:6px solid #1b1f26;border-radius:6px;background:#000}
+pre{background:#0a0f16;border:1px solid var(--bd);border-radius:8px;padding:8px 10px;font-size:11.5px;line-height:1.5;overflow:auto;direction:ltr;text-align:left;margin:6px 0 0;max-height:240px}
+.pins{font-size:12.5px;line-height:1.8;margin:0;padding:0 18px 0 0}
+details summary{cursor:pointer;font-weight:700;font-size:13px}
+.note{font-size:12px;color:var(--mut);line-height:1.7}
+.ok{color:var(--ok)}.sm{color:var(--acc)}
+.rng{accent-color:var(--acc)}
+@media (max-width:980px){
+ .app{grid-template-columns:1fr;grid-template-rows:62vh auto;height:auto}
+ .viewer{height:62vh}.legend .hint{display:none}
+ .panel{border-right:0;border-top:1px solid var(--bd)}
+ .popup{width:calc(100% - 24px)}
+}
+</style>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/htm@3.1.1/dist/htm.umd.js"></script>
+
+<script>
+(function(){
+'use strict';
+if(!window.THREE||!window.THREE.OrbitControls||!window.React||!window.ReactDOM||!window.htm){
+  document.getElementById('boot').textContent='تعذّر تحميل مكتبات Three.js / React من الشبكة.';return;
+}
+const T=THREE, R=React, html=htm.bind(R.createElement);
+
+/* ======================= CONSTANTS & DATA ======================= */
+const SLOTS=12, MAXT=10, PITCH=9.6, RAD=2.8, SP=2.5, YB=.35, HT=14.2, TWD=7;
+const HRUN=(SP*SLOTS-2*Math.PI*RAD)/2;
+const W=160, ZMIN=-66, ZMAX=45, H=17;
+const LANE_L=-27, LANE_R=27, XIN=-6, XOUT=6, CROSS_Z=25;
+const ROT_SPEED=1.9;                      // pallets per second (sped up for the demo)
+const AG=[
+ {id:'mercedes',name:'MERCEDES-BENZ',ar:'مرسيدس',tag:'MBZ',color:'#94a3b8',letter:'M',cx:-54,cz:-52.5,models:[['S-Class','sedan'],['E-Class','sedan'],['C-Class','sedan'],['GLE','suv'],['G-Class','suv'],['GLC','suv']]},
+ {id:'bmw',name:'BMW',ar:'بي إم دبليو',tag:'BMW',color:'#38bdf8',letter:'B',cx:0,cz:-52.5,models:[['5 Series','sedan'],['3 Series','sedan'],['7 Series','sedan'],['X5','suv'],['X3','suv'],['X7','suv']]},
+ {id:'audi',name:'AUDI',ar:'أودي',tag:'AUD',color:'#ef4444',letter:'A',cx:54,cz:-52.5,models:[['A6','sedan'],['A4','sedan'],['A8','sedan'],['Q7','suv'],['Q5','suv'],['Q3','hatch']]},
+ {id:'rangerover',name:'RANGE ROVER',ar:'رنج روفر',tag:'RRV',color:'#14b8a6',letter:'R',cx:-54,cz:-22.5,models:[['Range Rover','suv'],['Range Rover Sport','suv'],['Velar','suv'],['Evoque','hatch'],['Defender','suv']]},
+ {id:'toyota',name:'TOYOTA',ar:'تويوتا',tag:'TOY',color:'#fb923c',letter:'T',cx:0,cz:-22.5,models:[['Camry','sedan'],['Corolla','sedan'],['Land Cruiser','suv'],['Hilux','pickup'],['RAV4','suv'],['Yaris','hatch'],['Fortuner','suv'],['Prado','suv']]},
+ {id:'hyundai',name:'HYUNDAI',ar:'هيونداي',tag:'HYU',color:'#3b82f6',letter:'H',cx:54,cz:-22.5,models:[['Elantra','sedan'],['Sonata','sedan'],['Tucson','suv'],['Accent','sedan'],['Santa Fe','suv'],['Creta','hatch'],['Palisade','suv']]},
+ {id:'nissan',name:'NISSAN',ar:'نيسان',tag:'NIS',color:'#c084fc',letter:'N',cx:-54,cz:7.5,models:[['Sunny','sedan'],['Altima','sedan'],['Patrol','suv'],['X-Trail','suv'],['Kicks','hatch'],['Navara','pickup']]},
+ {id:'chevrolet',name:'CHEVROLET',ar:'شفروليه',tag:'CHV',color:'#eab308',letter:'C',cx:0,cz:7.5,models:[['Tahoe','suv'],['Suburban','suv'],['Silverado','pickup'],['Malibu','sedan'],['Captiva','suv'],['Equinox','suv']]},
+ {id:'geely',name:'GEELY',ar:'جيلي',tag:'GLY',color:'#ec4899',letter:'G',cx:54,cz:7.5,models:[['Coolray','hatch'],['Emgrand','sedan'],['Tugella','suv'],['Monjaro','suv'],['Okavango','suv']]}
+];
+const CAR_COLORS=[0xf4f5f7,0xc4c8d0,0x14171c,0x4b5563,0x1e3a8a,0x7f1d1d,0x0f5f58,0xd9d3c3,0x8a5a2b];
+let seed=777;const rnd=()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+
+const towers=[];
+AG.forEach((a,ai)=>{for(let i=0;i<MAXT;i++){
+  const c=Math.floor(i/2),r=i%2,fz=r===0?1:-1;
+  towers.push({ai,i,idx:ai*MAXT+i,r,fz,code:a.tag+'-T'+String(i+1).padStart(2,'0'),
+    x:a.cx+(c-2)*PITCH,z:a.cz+(r===0?-8.5:8.5),active:false,phase:0,target:0,rot:false,cb:null,busy:0,carIn:false,dist:400,occN:0,
+    slots:Array.from({length:SLOTS},()=>({occ:false,model:null,type:null,col:0,since:0}))});
+}});
+const laneFor=a=>a.cx>10?LANE_R:LANE_L;
+const bayIndex=tw=>Math.round(((-tw.phase)%SLOTS+SLOTS)%SLOTS)%SLOTS;
+const aligned=tw=>!tw.rot;
+const bayOcc=tw=>tw.carIn||(aligned(tw)&&tw.slots[bayIndex(tw)].occ);
+
+/* ======================= STORE ======================= */
+const S={v:0,subs:new Set(),ag:0,tower:null,slot:0,view:'ext',roof:true,beams:false,labels:true,night:false,rotate:false,auto:false,TPZ:9,log:[],pend:false,
+  Z:AG.map(()=>({cap:0,occ:0,free:0,pct:0,towers:0})),tot:{cap:0,occ:0,free:0,pct:0,towers:0,moving:0}};
+function notify(){if(S.pend)return;S.pend=true;requestAnimationFrame(()=>{S.pend=false;computeStats();S.v++;S.subs.forEach(f=>f())})}
+function useStore(){const[,set]=R.useState(0);R.useEffect(()=>{const f=()=>set(x=>x+1);S.subs.add(f);return()=>S.subs.delete(f)},[])}
+function log(kind,msg){S.log.unshift({t:new Date(),kind,msg});if(S.log.length>80)S.log.pop();notify()}
+
+/* ======================= THREE SETUP ======================= */
+const canvas=document.getElementById('c'),viewer=document.getElementById('viewer');
+const renderer=new T.WebGLRenderer({canvas,antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;
+renderer.outputEncoding=T.sRGBEncoding;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;
+const scene=new T.Scene();
+const DAY=new T.Color(0xaecbe6),NIGHT=new T.Color(0x060a12);
+scene.background=DAY.clone();scene.fog=new T.Fog(0xaecbe6,320,950);
+const camera=new T.PerspectiveCamera(45,1,.5,1500);
+const controls=new T.OrbitControls(camera,canvas);
+controls.enableDamping=true;controls.dampingFactor=.08;controls.minDistance=5;controls.maxDistance=520;
+controls.maxPolarAngle=Math.PI/2-.02;controls.autoRotateSpeed=1.2;
+const hemi=new T.HemisphereLight(0xdbeafe,0x3b3f46,.45);scene.add(hemi);
+const sun=new T.DirectionalLight(0xfff1d6,1.1);sun.position.set(130,190,110);sun.castShadow=true;
+sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-110,right:110,top:90,bottom:-90,near:10,far:520});sun.shadow.bias=-.0006;scene.add(sun);
+const inLights=[],yardLights=[];
+AG.forEach(a=>{const l=new T.PointLight(0xfff4e0,.9,95,1.3);l.position.set(a.cx,H-3,a.cz);scene.add(l);inLights.push(l)});
+[-50,50].forEach(x=>{const l=new T.PointLight(0xfff4e0,.9,80,1.3);l.position.set(x,H-3,37);scene.add(l);inLights.push(l)});
+
+function mat(c,o={}){return new T.MeshStandardMaterial(Object.assign({color:c,roughness:.7,metalness:.1},o))}
+function box(w,h,d,m,x,y,z,parent,shadow=true){const o=new T.Mesh(new T.BoxGeometry(w,h,d),m);o.position.set(x,y,z);o.castShadow=shadow;o.receiveShadow=true;(parent||scene).add(o);return o}
+function tex(w,h,draw,rep){const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);const t=new T.CanvasTexture(c);t.encoding=T.sRGBEncoding;t.anisotropy=8;if(rep){t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(rep[0],rep[1])}return t}
+function plane(w,h,m,x,y,z,parent){const o=new T.Mesh(new T.PlaneGeometry(w,h),m);o.rotation.x=-Math.PI/2;o.position.set(x,y,z);o.receiveShadow=true;(parent||scene).add(o);return o}
+const dm=new T.Object3D();
+const CG={box:new T.BoxGeometry(1,1,1)};
+const CM={glass:new T.MeshStandardMaterial({color:0x0a1520,metalness:.9,roughness:.08}),tire:mat(0x0c0d10,{roughness:.9}),rim:new T.MeshStandardMaterial({color:0xd5dbe3,metalness:.95,roughness:.2}),
+ head:new T.MeshStandardMaterial({color:0xffffff,emissive:0xfff2c8,emissiveIntensity:.9}),tail:new T.MeshStandardMaterial({color:0x7a0000,emissive:0xff1111,emissiveIntensity:.8})};
+/* --- realistic car shells: side-profile extrusions (bevelled), merged per body type --- */
+function ext(pts,depth,bev){const sh=new T.Shape();pts.forEach((p,i)=>i?sh.lineTo(p[0],p[1]):sh.moveTo(p[0],p[1]));sh.closePath();
+  const d=Math.max(.01,depth-2*bev),g=new T.ExtrudeGeometry(sh,{depth:d,bevelEnabled:bev>0,bevelThickness:bev,bevelSize:bev*.8,bevelSegments:3,curveSegments:1});
+  g.translate(0,0,-d/2);g.rotateY(-Math.PI/2);return g}
+function bx(w,h,d,x,y,z){const g=new T.BoxGeometry(w,h,d);g.translate(x,y,z);return g}
+function cyl(r,wd,x,y,z){const g=new T.CylinderGeometry(r,r,wd,18);g.rotateZ(Math.PI/2);g.translate(x,y,z);return g}
+function mergeG(list){const P=[],N=[];let n=0;list.forEach(g=>{const q=g.index?g.toNonIndexed():g;P.push(q.attributes.position.array);N.push(q.attributes.normal.array);n+=q.attributes.position.array.length});
+  const p=new Float32Array(n),nn=new Float32Array(n);let o=0;P.forEach((a,i)=>{p.set(a,o);nn.set(N[i],o);o+=a.length});
+  const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(p,3));g.setAttribute('normal',new T.BufferAttribute(nn,3));return g}
+const CT={
+ sedan:{L:4.6,w:1.86,wr:.36,wz:[1.42,-1.38],hy:.74,fr:2.31,rr:-2.31,cabF:.95,
+  body:[[2.26,.32],[2.3,.6],[2.05,.8],[1.1,.9],[.8,.96],[-1.3,.96],[-2.05,.92],[-2.3,.78],[-2.26,.32]],
+  cab:[[.95,.94],[.38,1.42],[-.95,1.44],[-1.5,.94]],roof:[[.38,1.42],[-.95,1.44],[-.95,1.5],[.38,1.48]],pill:[-.2,-.85]},
+ hatch:{L:4.0,w:1.78,wr:.33,wz:[1.2,-1.15],hy:.68,fr:2.0,rr:-2.0,cabF:.85,
+  body:[[1.98,.3],[2.0,.55],[1.8,.75],[1.0,.84],[.75,.9],[-1.7,.9],[-2.0,.8],[-1.98,.3]],
+  cab:[[.85,.88],[.35,1.38],[-1.35,1.4],[-1.85,.9]],roof:[[.35,1.38],[-1.35,1.4],[-1.35,1.46],[.35,1.44]],pill:[-.25,-.85]},
+ suv:{L:4.8,w:1.96,wr:.4,wz:[1.5,-1.45],hy:.86,fr:2.41,rr:-2.41,cabF:1.05,
+  body:[[2.37,.38],[2.4,.7],[2.15,.9],[1.2,1.0],[.95,1.06],[-2.2,1.06],[-2.4,.95],[-2.37,.38]],
+  cab:[[1.05,1.04],[.6,1.7],[-2.05,1.72],[-2.25,1.04]],roof:[[.6,1.7],[-2.05,1.72],[-2.1,1.78],[.6,1.76]],pill:[-.35,-1.2]},
+ pickup:{L:5.34,w:1.98,wr:.4,wz:[1.7,-1.6],hy:.9,fr:2.67,rr:-2.67,cabF:1.25,
+  body:[[2.62,.38],[2.66,.68],[2.4,.88],[1.5,.98],[1.25,1.04],[-2.6,1.04],[-2.66,.92],[-2.62,.38]],
+  cab:[[1.25,1.02],[.78,1.55],[-.3,1.57],[-.5,1.02]],roof:[[.78,1.55],[-.3,1.57],[-.3,1.63],[.78,1.61]],pill:[.2]}
+};
+const CARGEO={};
+Object.keys(CT).forEach(k=>{const c=CT[k],w=c.w,cw=w*.86,P=[],D=[];
+  P.push(ext(c.body,w,.1));P.push(ext(c.roof,cw+.02,.03));
+  c.pill.forEach(z=>P.push(ext([[z+.07,c.cab[0][1]],[z+.07,c.cab[1][1]+.02],[z-.07,c.cab[1][1]+.02],[z-.07,c.cab[0][1]]],cw+.03,.01)));
+  for(const sx of[-1,1])P.push(bx(.12,.1,.2,sx*(w/2+.07),c.cab[0][1]+.05,c.cabF-.12));
+  if(k==='pickup'){for(const sx of[-1,1])P.push(bx(.1,.3,2.2,sx*(w/2-.05),1.18,-1.5));P.push(bx(w,.3,.08,0,1.18,-2.62));P.push(bx(w*.95,.3,.08,0,1.18,-.4))}
+  D.push(ext(c.cab,cw,.02));
+  D.push(bx(w*.62,.16,.06,0,c.hy-.12,c.fr+.02));D.push(bx(w*.8,.1,.06,0,.42,c.fr));D.push(bx(w*.8,.1,.06,0,.42,c.rr));
+  for(const sx of[-1,1])for(const z of c.wz)D.push(cyl(c.wr+.07,.05,sx*(w/2+.005),c.wr,z));
+  CARGEO[k]={paint:mergeG(P),dark:mergeG(D)}});
+const TIRE_G=new T.CylinderGeometry(.36,.36,.26,20).rotateZ(Math.PI/2),RIM_G=new T.CylinderGeometry(.23,.23,.28,16).rotateZ(Math.PI/2);
+function makeCar(hex,type){
+  const c=CT[type],g=new T.Group(),paint=new T.MeshStandardMaterial({color:hex,metalness:.6,roughness:.28});
+  const a=new T.Mesh(CARGEO[type].paint,paint);a.castShadow=true;g.add(a);g.add(new T.Mesh(CARGEO[type].dark,CM.glass));
+  const sc=c.wr/.36;for(const sx of[-1,1])for(const z of c.wz){const x=sx*(c.w/2-.1);
+    const t=new T.Mesh(TIRE_G,CM.tire);t.position.set(x,c.wr,z);t.scale.set(1,sc,sc);g.add(t);const r=new T.Mesh(RIM_G,CM.rim);r.position.set(x,c.wr,z);r.scale.set(1,sc,sc);g.add(r)}
+  for(const sx of[-1,1]){const h=new T.Mesh(CG.box,CM.head);h.position.set(sx*c.w*.32,c.hy,c.fr+.01);h.scale.set(.42,.12,.06);g.add(h);
+    const t=new T.Mesh(CG.box,CM.tail);t.position.set(sx*c.w*.32,c.hy,c.rr-.01);t.scale.set(.42,.12,.06);g.add(t)}
+  g.userData={len:c.L,type};return g}
+
+
+const pmrem=new T.PMREMGenerator(renderer);
+function makeEnv(day){const es=new T.Scene(),c=document.createElement('canvas');c.width=4;c.height=256;const x=c.getContext('2d'),g=x.createLinearGradient(0,0,0,256);
+  if(day){g.addColorStop(0,'#6fa8ee');g.addColorStop(.46,'#dbe9f7');g.addColorStop(.5,'#8d939c');g.addColorStop(1,'#3a3d44')}else{g.addColorStop(0,'#04070e');g.addColorStop(.48,'#10162a');g.addColorStop(.5,'#0a0c12');g.addColorStop(1,'#050608')}
+  x.fillStyle=g;x.fillRect(0,0,4,256);const t=new T.CanvasTexture(c);t.encoding=T.sRGBEncoding;
+  es.add(new T.Mesh(new T.SphereGeometry(50,32,16),new T.MeshBasicMaterial({map:t,side:T.BackSide})));
+  const L=new T.MeshBasicMaterial({color:day?0xffffff:0xffe0a8});
+  [[0,32,0,44,1,8],[-32,18,8,2,10,34],[32,18,-8,2,10,34]].forEach(([x,y,z,w,h,d])=>{const m=new T.Mesh(new T.BoxGeometry(w,h,d),L);m.position.set(x,y,z);es.add(m)});
+  return pmrem.fromScene(es,.02).texture}
+const ENV_DAY=makeEnv(true),ENV_NIGHT=makeEnv(false);scene.environment=ENV_DAY;
+/* ======================= GROUND & SHELL ======================= */
+plane(900,900,mat(0x1b2027,{roughness:.95}),0,0,0);
+plane(200,175,mat(0x343b44,{roughness:.9}),0,.01,-8);
+plane(500,16,mat(0x15191f,{roughness:.95}),0,.02,80);
+for(let x=-240;x<=240;x+=10)plane(5,.4,mat(0xe5e7eb),x,.03,80);
+const laneM=mat(0x20262e,{roughness:.9});plane(5,30,laneM,XIN,.03,59);plane(5,30,laneM,XOUT,.03,59);
+const floorT=tex(256,256,(x,w,h)=>{x.fillStyle='#2b3037';x.fillRect(0,0,w,h);for(let i=0;i<2400;i++){x.fillStyle=`rgba(255,255,255,${Math.random()*.035})`;x.fillRect(Math.random()*w,Math.random()*h,2,2)}x.strokeStyle='#14181d';x.lineWidth=3;x.strokeRect(0,0,w,h)},[W/6,(ZMAX-ZMIN)/6]);
+const zc=(ZMAX+ZMIN)/2,zl=ZMAX-ZMIN;
+plane(W,zl,new T.MeshStandardMaterial({map:floorT,roughness:.55,metalness:.15}),0,.05,zc);
+const ribT=tex(64,64,(x,w,h)=>{x.fillStyle='#7b8794';x.fillRect(0,0,w,h);x.fillStyle='#5e6a78';x.fillRect(0,0,6,h);x.fillStyle='#98a4b1';x.fillRect(6,0,3,h)},[90,1]);
+const wallM=new T.MeshStandardMaterial({map:ribT,roughness:.6,metalness:.35});
+const accent=mat(0x1869a2,{metalness:.3,roughness:.5}),dark=mat(0x222a33,{metalness:.5,roughness:.45});
+box(W+1.2,H,.6,wallM,0,H/2,ZMIN-.3);box(.6,H,zl,wallM,-W/2-.3,H/2,zc);box(.6,H,zl,wallM,W/2+.3,H/2,zc);
+box(W+1.6,1,.8,accent,0,H-.5,ZMIN-.3);box(.8,1,zl+.2,accent,-W/2-.3,H-.5,zc);box(.8,1,zl+.2,accent,W/2+.3,H-.5,zc);
+const roofG=new T.Group();scene.add(roofG);
+const roofGlass=new T.Mesh(new T.BoxGeometry(W+2,.4,zl+2),new T.MeshStandardMaterial({color:0x7fa4c8,transparent:true,opacity:.24,roughness:.15,metalness:.4,depthWrite:false}));
+roofGlass.position.set(0,H+.2,zc);roofG.add(roofGlass);
+for(let z=ZMIN+4;z<ZMAX;z+=10)box(W,.5,.5,dark,0,H-.3,z,roofG,false);
+for(let x=-W/2+10;x<W/2;x+=20)box(.5,.5,zl,dark,x,H-.9,zc,roofG,false);
+// ceiling lights
+const stripM=new T.MeshStandardMaterial({color:0xffffff,emissive:0xfff3d6,emissiveIntensity:1.6});
+const strips=new T.InstancedMesh(new T.BoxGeometry(3,.08,.35),stripM,AG.length*16);let si=0;
+AG.forEach(a=>{for(let r=0;r<2;r++)for(let c=0;c<8;c++){dm.position.set(a.cx+(c-3.5)*5.6,H-1.6,a.cz+(r?2.6:-2.6));dm.updateMatrix();strips.setMatrixAt(si++,dm.matrix)}});scene.add(strips);
+
+/* ---- front facade ---- */
+const glassM=new T.MeshPhysicalMaterial({color:0xa5d8ff,transparent:true,opacity:.2,roughness:.04,metalness:.1,side:T.DoubleSide,depthWrite:false});
+const facade=new T.Group();scene.add(facade);
+function gseg(x0,x1,y0,y1){const m=new T.Mesh(new T.BoxGeometry(x1-x0,y1-y0,.08),glassM);m.position.set((x0+x1)/2,(y0+y1)/2,ZMAX);facade.add(m)}
+gseg(-W/2,-8.5,0,H);gseg(-3.5,3.5,0,H);gseg(8.5,W/2,0,H);gseg(-8.5,-3.5,5,H);gseg(3.5,8.5,5,H);
+for(let x=-W/2;x<=W/2+.1;x+=6){if(!((x>-8.6&&x<-3.4)||(x>3.4&&x<8.6)))box(.16,H,.22,dark,x,H/2,ZMAX,facade,false)}
+for(const x of[-8.5,-3.5,3.5,8.5])box(.4,5,.45,mat(0xf2c200,{metalness:.3}),x,2.5,ZMAX,facade);
+for(const y of[5,H])box(W,.2,.28,dark,0,y,ZMAX,facade,false);
+box(W+1.6,1.3,1.1,accent,0,H+.65,ZMAX+.1,facade);
+// BIG SIGN
+const BLUE='#1869a2',PINK='#f6bacc';
+let bigCtx=null,bigTex=null;
+function drawBig(x,w,h){
+  const g=x.createLinearGradient(0,0,w,0);g.addColorStop(0,'#0a2c49');g.addColorStop(.5,'#1869a2');g.addColorStop(1,'#0a2c49');x.fillStyle=g;x.fillRect(0,0,w,h);
+  x.fillStyle='#f6bacc';x.fillRect(0,h-18,w,18);x.fillStyle='#fff';x.fillRect(0,h-22,w,4);
+  x.textAlign='center';x.fillStyle='#fff';x.direction='ltr';x.font='bold 118px Arial';x.fillText('Warehouse — Smart Rotary Parking',1200,190);
+}
+bigTex=tex(2400,300,(x,w,h)=>{bigCtx=x;drawBig(x,w,h)});
+const bs=new T.Mesh(new T.BoxGeometry(76,9.5,.6),[dark,dark,dark,dark,new T.MeshBasicMaterial({map:bigTex}),dark]);bs.position.set(0,H+6,ZMAX+.4);facade.add(bs);
+for(const x of[-30,30])box(.6,3.4,.6,dark,x,H+1.7,ZMAX+.1,facade);
+function redrawBrand(){bigCtx.clearRect(0,0,2400,300);drawBig(bigCtx,2400,300);bigTex.needsUpdate=true;drawPyl();pylTex.needsUpdate=true}
+if(document.fonts&&document.fonts.ready)document.fonts.ready.then(redrawBrand);
+function gateSign(txt,col,x){const t=tex(512,128,(c,w,h)=>{c.fillStyle='#0b1118';c.fillRect(0,0,w,h);c.fillStyle=col;c.fillRect(0,0,w,10);c.fillRect(0,h-10,w,10);c.fillStyle='#fff';c.font='bold 66px Tajawal, Arial';c.textAlign='center';c.fillText(txt,w/2,88)});
+  const m=new T.Mesh(new T.BoxGeometry(5,1.2,.3),[dark,dark,dark,dark,new T.MeshBasicMaterial({map:t}),dark]);m.position.set(x,6.2,ZMAX+.35);facade.add(m)}
+gateSign('ENTRY','#22e06b',XIN);gateSign('EXIT','#ff4040',XOUT);
+function floorText(txt,col,x,z,w=4,h=1.6,fs=90){const t=tex(512,200,(c,tw,th)=>{c.fillStyle=col;c.font=`bold ${fs}px Arial`;c.textAlign='center';c.fillText(txt,tw/2,th/2+fs*.3)});const m=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map:t,transparent:true,depthWrite:false}));m.rotation.x=-Math.PI/2;m.position.set(x,.07,z);scene.add(m)}
+floorText('▲ ENTRY','#22e06b',XIN,34,4,1.6,80);floorText('▼ EXIT','#ff6b6b',XOUT,34,4,1.6,80);
+floorText('▲ ENTRY','#22e06b',XIN,62,4,1.6,80);floorText('▼ EXIT','#ff6b6b',XOUT,62,4,1.6,80);
+const arms=[];
+[XIN,XOUT].forEach(x=>{const piv=new T.Group();piv.position.set(x-2.3,1.0,50);scene.add(piv);box(.5,1.1,.5,mat(0x2b3440),x-2.5,.55,50);
+  const armT=tex(128,16,(c,w,h)=>{for(let i=0;i<8;i++){c.fillStyle=i%2?'#fff':'#e11d2e';c.fillRect(i*16,0,16,h)}});
+  const a=new T.Mesh(new T.BoxGeometry(4.5,.14,.14),new T.MeshStandardMaterial({map:armT}));a.position.x=2.25;piv.add(a);arms.push({piv,x})});
+// pylon
+let pylCtx=null,pylTex=null;
+function drawPyl(){const c=pylCtx,w=512,h=320,g=c.createLinearGradient(0,0,0,h);g.addColorStop(0,'#1869a2');g.addColorStop(1,'#0a2c49');c.fillStyle=g;c.fillRect(0,0,w,h);
+  c.fillStyle='#f6bacc';c.fillRect(0,h-22,w,22); 
+  c.textAlign='center';c.direction='ltr';c.fillStyle='#fff';c.font='bold 52px Arial';c.fillText('Warehouse',w/2,150);c.fillStyle='#f6bacc';c.font='bold 40px Arial';c.fillText('Smart Rotary Parking',w/2,214);}
+pylTex=tex(512,320,(c)=>{pylCtx=c;drawPyl()});
+{const m=new T.Mesh(new T.BoxGeometry(5.2,3.2,.3),[dark,dark,dark,dark,new T.MeshBasicMaterial({map:pylTex}),new T.MeshBasicMaterial({map:pylTex})]);m.position.set(0,4.2,56);m.castShadow=true;scene.add(m);box(.3,4,.3,dark,-1.5,2,56);box(.3,4,.3,dark,1.5,2,56)}
+
+/* ---- front strip: reception, inspection, offices, handover ---- */
+function liftAt(x,z,col){box(5.2,.25,3.4,mat(0x59626d,{metalness:.7,roughness:.35}),x,1.1,z);const y=mat(0xf2c200);
+  for(const dx of[-2.9,2.9])for(const dz of[-1.9,1.9])box(.35,3.6,.35,y,x+dx,1.8,z+dz);
+  const c=makeCar(col,'sedan');c.position.set(x,1.25,z);c.rotation.y=Math.PI/2;scene.add(c);
+  const ln=new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry(7,.02,5.6)),new T.LineBasicMaterial({color:0xf2c200}));ln.position.set(x,.09,z);scene.add(ln)}
+function signBoard(txt,bg,fg,x,y,z,w=7){const t=tex(512,128,(c,tw,th)=>{c.fillStyle=bg;c.fillRect(0,0,tw,th);c.fillStyle=fg;c.font='bold 50px Tajawal, Arial';c.textAlign='center';c.fillText(txt,tw/2,80)});
+  const s=new T.Mesh(new T.BoxGeometry(w,w*.25,.2),[dark,dark,dark,dark,new T.MeshBasicMaterial({map:t}),dark]);s.position.set(x,y,z);scene.add(s)}
+plane(40,14,mat(0x2f4258,{roughness:.5,metalness:.2}),-30,.07,37);
+(function(){const c=mat(0xd8dde4,{roughness:.4});
+  box(8,1.1,1.1,c,-31,.55,42.6);box(1.1,1.1,5,c,-35,.55,39.8);box(.9,.5,.6,mat(0x0b1118),-30,1.35,42.6);box(.9,.5,.6,mat(0x0b1118),-33,1.35,42.6);
+  signBoard('RECEPTION','#0f6cbd','#fff',-31,6.2,43,8);
+  liftAt(-18,38,0xf4f5f7);signBoard('INSPECTION','#f2c200','#111',-18,6.2,43,8);
+  [-60,-72].forEach((x,i)=>liftAt(x,38,CAR_COLORS[(i*3+1)%9]));signBoard('PREP & MAINTENANCE','#374151','#fff',-66,6.2,43,16);
+})();
+(function(){const gl=new T.MeshPhysicalMaterial({color:0xb6e0ff,transparent:true,opacity:.28,roughness:.05,depthWrite:false});
+  box(40,.25,12,mat(0x4b5563),30,4.6,37);
+  for(let f=0;f<2;f++){const y0=f?4.8:.1;plane(40,12,mat(f?0x42566e:0x3b4b5e,{roughness:.5}),30,y0+.01,37);
+    for(let r=0;r<5;r++){const x=30-16+r*8;const w=new T.Mesh(new T.BoxGeometry(7.8,4,11.8),gl);w.position.set(x,y0+2,37);scene.add(w);
+      box(2.2,.08,.9,mat(0xd7c9a8),x,y0+1,38.5);box(.5,.4,.05,mat(0x0b1118),x,y0+1.3,38.1);box(.45,.45,.45,mat(0x374151),x,y0+.45,39.2)}}
+  box(1.2,9.5,1.2,mat(0x273241),10.6,4.7,31.6);signBoard('ADMIN OFFICES','#10161d','#fbbf24',30,11.2,43,9)})();
+(function(){plane(36,14,mat(0x2a3340,{roughness:.6}),62,.07,37);
+  const yl=new T.InstancedMesh(new T.BoxGeometry(.14,.01,6),mat(0xf2c200),7);
+  for(let i=0;i<7;i++){dm.position.set(47+i*5.5,.1,38);dm.scale.set(1,1,1);dm.updateMatrix();yl.setMatrixAt(i,dm.matrix)}scene.add(yl);
+  for(let i=0;i<4;i++){const c=makeCar(CAR_COLORS[(i*2)%9],['sedan','suv','hatch','suv'][i]);c.position.set(49.75+i*11,0,38);c.rotation.y=Math.PI;scene.add(c)}
+  signBoard('HANDOVER','#064e3b','#fff',62,6.2,43,12)})();
+for(const x of[-60,-20,20,60]){box(.3,11,.3,dark,x,5.5,52);box(2,.2,.6,mat(0xffffff,{emissive:0xfff3d6,emissiveIntensity:.3}),x,11,52.4);
+  const l=new T.PointLight(0xffe2a8,0,70,1.4);l.position.set(x,10.6,52.6);scene.add(l);yardLights.push(l)}
+for(const [x,z] of[[-95,0],[-95,40],[95,0],[95,40],[-90,70],[90,70],[-110,20],[110,20]]){box(.5,2.6,.5,mat(0x5b3a1e),x,1.3,z);
+  const f=new T.Mesh(new T.ConeGeometry(2.6,6.5,10),mat(0x1f6b3a,{roughness:.9}));f.position.set(x,5,z);f.castShadow=true;scene.add(f)}
+
+/* ======================= ROTARY TOWERS (instanced) ======================= */
+const NT=towers.length,NC=NT*SLOTS;
+const BEAMS=[];function bm(x,y,z,sx,sy,sz,rx=0){BEAMS.push({x,y,z,sx,sy,sz,rx})}
+(function(){const cx=4.4,cz=3.1;
+  for(const sx of[-1,1])for(const sz of[-1,1])bm(sx*cx,HT/2,sz*cz,.34,HT,.34);
+  for(const y of[HT,10,5.5,.15]){for(const sz of[-1,1])bm(0,y,sz*cz,2*cx,.26,.26);for(const sx of[-1,1])bm(sx*cx,y,0,.26,.26,2*cz)}
+  const len=Math.hypot(2*cz,HT),ang=Math.atan2(2*cz,HT);
+  for(const sx of[-1,1]){bm(sx*cx,HT/2,0,.14,len,.14,ang);bm(sx*cx,HT/2,0,.14,len,.14,-ang)}
+  bm(-.55,HT/2,0,.2,HT,.2);bm(.55,HT/2,0,.2,HT,.2);bm(0,HT+.4,0,2.4,.9,2.2);
+  for(const y of[3,6.5,10,12.5])bm(0,y,0,1.1,.12,.12);
+})();
+const FB=BEAMS.length;
+const frameM=new T.InstancedMesh(CG.box,new T.MeshStandardMaterial({color:0xffffff,metalness:.55,roughness:.4}),NT*FB);
+const palM=new T.InstancedMesh(CG.box,new T.MeshStandardMaterial({color:0xffffff,metalness:.4,roughness:.45}),NC*3);
+const TYPES=Object.keys(CT);
+const PAINT={},DARK={};
+TYPES.forEach(k=>{PAINT[k]=new T.InstancedMesh(CARGEO[k].paint,new T.MeshStandardMaterial({color:0xffffff,metalness:.6,roughness:.28}),NC);DARK[k]=new T.InstancedMesh(CARGEO[k].dark,CM.glass,NC)});
+const tireM=new T.InstancedMesh(TIRE_G,CM.tire,NC*4),rimM=new T.InstancedMesh(RIM_G,CM.rim,NC*4),headM=new T.InstancedMesh(CG.box,CM.head,NC*2),tailM=new T.InstancedMesh(CG.box,CM.tail,NC*2);
+const INS=[frameM,palM,tireM,rimM,headM,tailM];TYPES.forEach(k=>INS.push(PAINT[k],DARK[k]));
+INS.forEach(m=>{m.frustumCulled=false;scene.add(m)});frameM.castShadow=true;TYPES.forEach(k=>PAINT[k].castShadow=true);
+const ZERO=new T.Matrix4().makeScale(0,0,0),_M=new T.Matrix4(),_Q=new T.Quaternion(),_V=new T.Vector3(),_S=new T.Vector3(),_Y=new T.Vector3(0,1,0),_E=new T.Euler(),_C=new T.Color();
+let dirty=true;
+function setM(mesh,i,px,py,pz,ry,lx,ly,lz,sx,sy,sz){const c=Math.cos(ry),s=Math.sin(ry);_V.set(px+lx*c+lz*s,py+ly,pz-lx*s+lz*c);_Q.setFromAxisAngle(_Y,ry);_S.set(sx,sy,sz);_M.compose(_V,_Q,_S);mesh.setMatrixAt(i,_M)}
+function pathPos(s){const q=Math.PI*RAD/2;
+  if(s<q){const f=s/RAD;return[RAD*Math.sin(f),YB+RAD-RAD*Math.cos(f)]}s-=q;
+  if(s<HRUN)return[RAD,YB+RAD+s];s-=HRUN;
+  if(s<Math.PI*RAD){const a=s/RAD;return[RAD*Math.cos(a),YB+RAD+HRUN+RAD*Math.sin(a)]}s-=Math.PI*RAD;
+  if(s<HRUN)return[-RAD,YB+RAD+HRUN-s];s-=HRUN;
+  const f=s/RAD;return[-RAD*Math.cos(f),YB+RAD-RAD*Math.sin(f)]}
+function hideCar(ci){TYPES.forEach(k=>{PAINT[k].setMatrixAt(ci,ZERO);DARK[k].setMatrixAt(ci,ZERO)});for(let j=0;j<4;j++){tireM.setMatrixAt(ci*4+j,ZERO);rimM.setMatrixAt(ci*4+j,ZERO)}for(let j=0;j<2;j++){headM.setMatrixAt(ci*2+j,ZERO);tailM.setMatrixAt(ci*2+j,ZERO)}}
+function colorSlot(tw,k){const sl=tw.slots[k];if(!sl.occ)return;_C.setHex(CAR_COLORS[sl.col]);PAINT[sl.type].setColorAt(tw.idx*SLOTS+k,_C)}
+function placeSlot(tw,k){
+  const ci=tw.idx*SLOTS+k;dirty=true;
+  if(!tw.active){for(let j=0;j<3;j++)palM.setMatrixAt(ci*3+j,ZERO);hideCar(ci);return}
+  const[px,py]=pathPos((((k+tw.phase)%SLOTS)+SLOTS)%SLOTS*SP),X=tw.x+px,Z=tw.z;
+  setM(palM,ci*3,X,py+.06,Z,0,0,0,0,2.5,.12,5.8);setM(palM,ci*3+1,X,py+.06,Z,0,-1.2,.2,0,.1,.32,5.8);setM(palM,ci*3+2,X,py+.06,Z,0,1.2,.2,0,.1,.32,5.8);
+  const sl=tw.slots[k];hideCar(ci);if(!sl.occ)return;
+  const c=CT[sl.type],ry=tw.fz===1?Math.PI:0,by=py+.12,sc=c.wr/.36;
+  setM(PAINT[sl.type],ci,X,by,Z,ry,0,0,0,1,1,1);setM(DARK[sl.type],ci,X,by,Z,ry,0,0,0,1,1,1);
+  let j=0;for(const sx of[-1,1])for(const z of c.wz){setM(tireM,ci*4+j,X,by,Z,ry,sx*(c.w/2-.1),c.wr,z,1,sc,sc);setM(rimM,ci*4+j,X,by,Z,ry,sx*(c.w/2-.1),c.wr,z,1,sc,sc);j++}
+  j=0;for(const sx of[-1,1]){setM(headM,ci*2+j,X,by,Z,ry,sx*c.w*.32,c.hy,c.fr+.01,.42,.12,.06);setM(tailM,ci*2+j,X,by,Z,ry,sx*c.w*.32,c.hy,c.rr-.01,.42,.12,.06);j++}}
+function layoutTower(tw){
+  const a=AG[tw.ai];_C.set(a.color).multiplyScalar(.35).add(new T.Color(0x1584c9).multiplyScalar(.75));
+  BEAMS.forEach((b,j)=>{const i=tw.idx*FB+j;if(!tw.active){frameM.setMatrixAt(i,ZERO);return}
+    _V.set(tw.x+b.x,b.y,tw.z+b.z);_E.set(b.rx,0,0);_Q.setFromEuler(_E);_S.set(b.sx,b.sy,b.sz);_M.compose(_V,_Q,_S);frameM.setMatrixAt(i,_M);frameM.setColorAt(i,_C)});
+  const pc=new T.Color(a.color).multiplyScalar(.7).add(new T.Color(0x203a5c).multiplyScalar(.5));
+  for(let k=0;k<SLOTS;k++){const ci=tw.idx*SLOTS+k;for(let j=0;j<3;j++)palM.setColorAt(ci*3+j,pc);colorSlot(tw,k);placeSlot(tw,k)}
+  tw.grp.visible=tw.active}
+function layoutAll(){towers.forEach(layoutTower);dirty=true}
+
+/* ======================= ZONES & TOWER ACCESSORIES ======================= */
+const zonePlates=[],signTex=[],pickables=[],lblGroup=new T.Group(),beamGroup=new T.Group();scene.add(lblGroup,beamGroup);beamGroup.visible=false;
+const lineGeo=new T.BoxGeometry(1,.01,1);
+function signDraw(ai){const a=AG[ai],z=S.Z[ai];return(x,w,h)=>{
+  x.fillStyle='#0d1219';x.fillRect(0,0,w,h);x.fillStyle=a.color;x.fillRect(0,h-22,w,22);x.fillRect(0,0,w,8);
+  x.beginPath();x.arc(150,h/2-6,100,0,7);x.fillStyle=a.color;x.fill();x.lineWidth=10;x.strokeStyle='#fff';x.stroke();
+  x.fillStyle='#fff';x.font='bold 120px Arial Black, Arial';x.textAlign='center';x.fillText(a.letter,150,h/2+34);
+  x.textAlign='left';x.font='bold 128px Arial Black, Arial';x.fillText(a.name,290,170);
+  x.fillStyle='#9fb3c8';x.font='bold 44px Arial';x.fillText('FLEET ZONE '+(ai+1)+'  •  '+z.towers+' TOWERS  •  '+z.cap+' CARS',294,236);
+  x.textAlign='right';x.fillStyle='#22e06b';x.font='bold 118px Arial';x.fillText(String(z.free),w-60,170);
+  x.fillStyle='#9fb3c8';x.font='bold 44px Arial';x.fillText('FREE / '+z.cap,w-60,236);}}
+function redrawSign(ai){const t=signTex[ai],c=t.image,x=c.getContext('2d');x.clearRect(0,0,c.width,c.height);signDraw(ai)(x,c.width,c.height);t.needsUpdate=true}
+AG.forEach((a,ai)=>{
+  const col=new T.Color(a.color);
+  const pm=new T.MeshStandardMaterial({color:col.clone().multiplyScalar(.26),roughness:.6,emissive:col,emissiveIntensity:.04,metalness:.1});
+  plane(48,24,pm,a.cx,.08,a.cz);zonePlates.push(pm);
+  plane(48,10,new T.MeshStandardMaterial({color:col.clone().multiplyScalar(.16).add(new T.Color(.08,.08,.09)),roughness:.5,metalness:.2}),a.cx,.09,a.cz);
+  const bmx=new T.MeshBasicMaterial({color:col});
+  [[48,.3,0,-12],[48,.3,0,12],[.3,24,-24,0],[.3,24,24,0]].forEach(([w,d,dx,dz])=>{const m=new T.Mesh(lineGeo,bmx);m.scale.set(w,1,d);m.position.set(a.cx+dx,.11,a.cz+dz);scene.add(m)});
+  const dl=new T.InstancedMesh(lineGeo,bmx,11);for(let i=0;i<11;i++){dm.position.set(a.cx+(i-5)*4,.11,a.cz);dm.scale.set(2,1,.18);dm.updateMatrix();dl.setMatrixAt(i,dm.matrix)}dm.scale.set(1,1,1);scene.add(dl);
+  signTex[ai]=tex(1536,384,signDraw(ai));
+  const sb=new T.Mesh(new T.BoxGeometry(14,3.5,.25),[dark,dark,dark,dark,new T.MeshBasicMaterial({map:signTex[ai]}),new T.MeshBasicMaterial({map:signTex[ai]})]);
+  sb.position.set(a.cx,12.6,a.cz);sb.userData.ag=ai;scene.add(sb);pickables.push(sb);
+  box(.1,H-14,.1,dark,a.cx-6,H-(H-14)/2-.3,a.cz,scene,false);box(.1,H-14,.1,dark,a.cx+6,H-(H-14)/2-.3,a.cz,scene,false);
+});
+const ledGeo=new T.SphereGeometry(.15,14,10),beaconGeo=new T.SphereGeometry(.55,16,12),pickMat=new T.MeshBasicMaterial({transparent:true,opacity:0,depthWrite:false});
+towers.forEach(tw=>{
+  const a=AG[tw.ai],g=new T.Group();tw.grp=g;scene.add(g);const fz=tw.fz;
+  // bay marking
+  const bl=new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry(2.8,.02,5.6)),new T.LineBasicMaterial({color:0xf2c200}));bl.position.set(tw.x,.13,tw.z);g.add(bl);
+  tw.glowMat=new T.MeshBasicMaterial({color:0x22ff66,transparent:true,opacity:.2,depthWrite:false});
+  const gl=new T.Mesh(new T.PlaneGeometry(2.8,5.6),tw.glowMat);gl.rotation.x=-Math.PI/2;gl.position.set(tw.x,.12,tw.z);g.add(gl);
+  // sensor pole beside the entry
+  const px=tw.x+2.3,pz=tw.z+fz*3.9;
+  const po=new T.Mesh(new T.BoxGeometry(.24,1.7,.24),mat(0x39424d,{metalness:.5}));po.position.set(px,.85,pz);po.castShadow=true;g.add(po);
+  const hs=new T.Mesh(new T.BoxGeometry(.07,.11,.2),mat(0x0b0e12));hs.position.set(px-.14,.55,pz);g.add(hs);
+  for(const k of[-1,1]){const tr=new T.Mesh(new T.CylinderGeometry(.036,.036,.05,12).rotateZ(Math.PI/2),mat(0xb8c2cc,{metalness:.8,roughness:.3}));tr.position.set(px-.19,.55,pz+k*.05);g.add(tr)}
+  tw.ledMat=new T.MeshStandardMaterial({color:0x22ff66,emissive:0x22ff66,emissiveIntensity:2});tw.bayMat=new T.MeshStandardMaterial({color:0x22ff66,emissive:0x22ff66,emissiveIntensity:2});
+  const l1=new T.Mesh(ledGeo,tw.ledMat);l1.position.set(px,1.85,pz);g.add(l1);const l2=new T.Mesh(ledGeo,tw.bayMat);l2.position.set(px,1.55,pz);g.add(l2);
+  tw.beaconMat=new T.MeshStandardMaterial({color:0x22ff66,emissive:0x22ff66,emissiveIntensity:2,transparent:true,opacity:.95});
+  const bc=new T.Mesh(beaconGeo,tw.beaconMat);bc.position.set(tw.x,HT+1.4,tw.z);g.add(bc);
+  const nt=tex(256,128,(x,w,h)=>{x.fillStyle='#0b1118';x.fillRect(0,0,w,h);x.strokeStyle=a.color;x.lineWidth=8;x.strokeRect(4,4,w-8,h-8);x.fillStyle='#fff';x.font='bold 54px Arial';x.textAlign='center';x.fillText('T'+String(tw.i+1).padStart(2,'0'),w/2,70);x.fillStyle=a.color;x.font='bold 30px Arial';x.fillText(a.tag,w/2,110)});
+  const nm=new T.MeshBasicMaterial({map:nt,transparent:true});
+  const pl=new T.Mesh(new T.PlaneGeometry(1.5,.75),nm);pl.position.set(tw.x,3.1,tw.z+fz*3.62);pl.rotation.y=fz===1?0:Math.PI;lblGroup.add(pl);tw.plate=pl;
+  const fl=new T.Mesh(new T.PlaneGeometry(2.4,1.2),nm);fl.rotation.x=-Math.PI/2;fl.position.set(tw.x,.14,tw.z+fz*4.9);g.add(fl);
+  const cg=new T.ConeGeometry(.9,3,18,1,true);cg.translate(0,-1.5,0);cg.rotateZ(-Math.PI/2);
+  tw.beam=new T.Mesh(cg,new T.MeshBasicMaterial({color:0xfbbf24,transparent:true,opacity:.2,side:T.DoubleSide,depthWrite:false}));tw.beam.position.set(px-.2,.55,pz);beamGroup.add(tw.beam);
+  const pk=new T.Mesh(new T.BoxGeometry(8.8,HT+1,7),pickMat);pk.position.set(tw.x,(HT+1)/2,tw.z);pk.userData.tower=tw;scene.add(pk);pickables.push(pk);
+});
+const hl=new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry(9,HT+1.2,7.2)),new T.LineBasicMaterial({color:0xfbbf24}));hl.visible=false;scene.add(hl);
+
+/* ======================= STATS / VISUALS ======================= */
+const zkey=AG.map(()=>'');
+function computeStats(){
+  const t={cap:0,occ:0,towers:0};
+  S.Z.forEach(z=>{z.cap=0;z.occ=0;z.towers=0});
+  towers.forEach(tw=>{if(!tw.active)return;let n=0;for(const s of tw.slots)if(s.occ)n++;tw.occN=n;const z=S.Z[tw.ai];z.cap+=SLOTS;z.occ+=n;z.towers++;
+    const full=n>=SLOTS,bo=bayOcc(tw);
+    tw.ledMat.color.setHex(full?0xff2a2a:0x22ff66);tw.ledMat.emissive.setHex(full?0xff2a2a:0x22ff66);
+    tw.beaconMat.color.setHex(full?0xff2a2a:0x22ff66);tw.beaconMat.emissive.setHex(full?0xff2a2a:0x22ff66);
+    tw.bayMat.color.setHex(bo?0xff2a2a:0x22ff66);tw.bayMat.emissive.setHex(bo?0xff2a2a:0x22ff66);
+    tw.glowMat.color.setHex(bo?0xff2a2a:0x22ff66);tw.dist=bo?24+Math.random()*7:388+Math.random()*12});
+  S.Z.forEach((z,i)=>{z.free=z.cap-z.occ;z.pct=z.cap?Math.round(z.occ/z.cap*100):0;t.cap+=z.cap;t.occ+=z.occ;t.towers+=z.towers;
+    const k=z.cap+'/'+z.occ;if(zkey[i]!==k){zkey[i]=k;redrawSign(i)}});
+  S.tot={cap:t.cap,occ:t.occ,free:t.cap-t.occ,pct:t.cap?Math.round(t.occ/t.cap*100):0,towers:t.towers,moving:movers.length}}
+
+/* ======================= OPERATIONS ======================= */
+const movers=[];
+function routeIn(tw){const a=AG[tw.ai],L=laneFor(a);return[{x:XIN,z:ZMAX+12},{x:XIN,z:CROSS_Z},{x:L,z:CROSS_Z},{x:L,z:a.cz},{x:tw.x,z:a.cz},{x:tw.x,z:tw.z,slow:1}]}
+function routeOut(tw){const a=AG[tw.ai],L=laneFor(a);return[{x:tw.x,z:tw.z},{x:tw.x,z:a.cz,rev:1},{x:L,z:a.cz},{x:L,z:CROSS_Z},{x:XOUT,z:CROSS_Z},{x:XOUT,z:ZMAX+14}]}
+function startMover(car,pts,hooks){const a=pts[0],b=pts[1];car.position.set(a.x,0,a.z);if(!hooks.keepHeading)car.rotation.y=Math.atan2(b.x-a.x,b.z-a.z);movers.push({car,pts,i:0,t:0,hooks,fired:false});notify()}
+function rotateTo(tw,k,cb){let d=((((-k-tw.phase)%SLOTS)+SLOTS)%SLOTS);if(d>SLOTS/2)d-=SLOTS;
+  if(Math.abs(d)<1e-3){tw.phase=((tw.phase%SLOTS)+SLOTS)%SLOTS;tw.target=tw.phase;tw.rot=false;if(cb)cb();notify();return}
+  tw.target=tw.phase+d;tw.cb=cb||null;tw.rot=true;notify()}
+function storeCar(tw){
+  if(!tw||!tw.active||tw.busy)return false;const k=pick(tw.slots.map((s,i)=>s.occ?-1:i).filter(i=>i>=0)||[]);if(k===undefined)return false;
+  tw.busy=1;const m=pick(AG[tw.ai].models),col=Math.floor(Math.random()*CAR_COLORS.length),car=makeCar(CAR_COLORS[col],m[1]);scene.add(car);
+  log('sys',`${AG[tw.ai].name} ${m[0]} تدخل إلى البرج ${tw.code} — الموضع ${k+1} يدور نحو المدخل`);
+  rotateTo(tw,k,null);const last=routeIn(tw).length-2;
+  startMover(car,routeIn(tw),{wait:()=>tw.rot,at:{i:last,t:.45},
+    onAt(){tw.carIn=true;notify()},
+    done(){const sl=tw.slots[k];sl.occ=true;sl.model=m[0];sl.type=m[1];sl.col=col;sl.since=Date.now();tw.carIn=false;scene.remove(car);colorSlot(tw,k);placeSlot(tw,k);tw.busy=0;
+      log('in',`حُمّلت ${m[0]} على الباليت ${k+1} في ${tw.code} — حساس المدخل أحمر ثم أخضر بعد الإخلاء`)}});
+  return true}
+function retrieveCar(tw,k){
+  if(!tw||!tw.active||tw.busy||!tw.slots[k].occ)return false;tw.busy=1;const sl=tw.slots[k];
+  log('sys',`استدعاء ${sl.model} من ${tw.code} — الباليت ${k+1} ينزل إلى المدخل`);
+  rotateTo(tw,k,()=>{const car=makeCar(CAR_COLORS[sl.col],sl.type),mdl=sl.model;scene.add(car);car.rotation.y=tw.fz===1?Math.PI:0;
+    sl.occ=false;sl.model=null;placeSlot(tw,k);tw.carIn=true;
+    startMover(car,routeOut(tw),{keepHeading:true,at:{i:0,t:.7},onAt(){tw.carIn=false;log('out',`غادرت ${mdl} البرج ${tw.code} متجهة إلى بوابة الخروج`);notify()},done(){scene.remove(car);tw.busy=0}})});
+  return true}
+function actEnter(ai){const l=towers.filter(t=>t.ai===ai&&t.active&&!t.busy&&t.slots.some(s=>!s.occ));if(!l.length){log('sys',`قسم ${AG[ai].name} ممتلئ أو الأبراج مشغولة حالياً`);return false}return storeCar(pick(l))}
+function actExit(ai){const l=towers.filter(t=>t.ai===ai&&t.active&&!t.busy&&t.slots.some(s=>s.occ));if(!l.length){log('sys',`قسم ${AG[ai].name} لا يحتوي سيارات متاحة للاستدعاء`);return false}
+  const tw=pick(l),ks=tw.slots.map((s,i)=>s.occ?i:-1).filter(i=>i>=0);return retrieveCar(tw,pick(ks))}
+function angDiff(a,b){let d=(b-a)%(Math.PI*2);if(d>Math.PI)d-=Math.PI*2;if(d<-Math.PI)d+=Math.PI*2;return d}
+function stepMovers(dt){
+  for(let k=movers.length-1;k>=0;k--){const m=movers[k],a=m.pts[m.i],b=m.pts[m.i+1];
+    if(m.hooks.wait&&m.i===m.pts.length-2&&m.t===0&&m.hooks.wait())continue;
+    const dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz)||.001,sp=(b.slow?6:24)*(b.rev?.5:1);
+    m.t+=sp*dt/len;const t=Math.min(m.t,1);m.car.position.x=a.x+dx*t;m.car.position.z=a.z+dz*t;
+    const h=Math.atan2(b.rev?-dx:dx,b.rev?-dz:dz);
+    if(!(m.hooks.keepHeading&&m.i===0))m.car.rotation.y+=angDiff(m.car.rotation.y,h)*Math.min(1,dt*8);
+    if(!m.fired&&m.i===m.hooks.at.i&&m.t>=m.hooks.at.t){m.fired=true;m.hooks.onAt()}
+    if(m.t>=1){m.i++;m.t=0;if(m.i>=m.pts.length-1){m.car.position.set(b.x,0,b.z);if(!m.fired){m.fired=true;m.hooks.onAt()}m.hooks.done();movers.splice(k,1);notify()}}}
+  towers.forEach(tw=>{if(!tw.rot)return;const d=tw.target-tw.phase,st=ROT_SPEED*dt;
+    if(Math.abs(d)<=st){tw.phase=((tw.target%SLOTS)+SLOTS)%SLOTS;tw.target=tw.phase;tw.rot=false;for(let k=0;k<SLOTS;k++)placeSlot(tw,k);const cb=tw.cb;tw.cb=null;notify();if(cb)cb()}
+    else{tw.phase+=Math.sign(d)*st;for(let k=0;k<SLOTS;k++)placeSlot(tw,k)}});
+  arms.forEach(o=>{const open=movers.some(m=>Math.abs(m.car.position.x-o.x)<2.6&&m.car.position.z>ZMAX-4&&m.car.position.z<ZMAX+16);o.piv.rotation.z+=((open?1.25:0)-o.piv.rotation.z)*Math.min(1,dt*6)})}
+let autoT=0;
+function autoStep(dt){if(!S.auto)return;autoT-=dt;if(autoT>0||movers.length>14)return;autoT=.5+Math.random()*.9;
+  const p=S.tot.occ/Math.max(1,S.tot.cap),enter=Math.random()<Math.min(.85,Math.max(.15,1.1-p)),ai=Math.floor(Math.random()*AG.length);
+  if(enter){if(!actEnter(ai))actExit(ai)}else{if(!actExit(ai))actEnter(ai)}}
+setInterval(()=>notify(),700);
+
+/* capacity */
+function populate(tw){const n=4+Math.floor(rnd()*7),idx=[...Array(SLOTS).keys()].sort(()=>rnd()-.5).slice(0,n);
+  idx.forEach(k=>{const m=pick(AG[tw.ai].models),s=tw.slots[k];s.occ=true;s.model=m[0];s.type=m[1];s.col=Math.floor(rnd()*CAR_COLORS.length);s.since=Date.now()-(10+Math.floor(rnd()*3000))*60000})}
+function setTPZ(n){
+  movers.splice(0).forEach(m=>scene.remove(m.car));
+  S.TPZ=n;towers.forEach(tw=>{const was=tw.active;tw.active=tw.i<n;tw.busy=0;tw.carIn=false;tw.rot=false;tw.cb=null;
+    if(tw.active&&!was){tw.slots.forEach(s=>{s.occ=false;s.model=null});populate(tw)}
+    if(!tw.active){tw.slots.forEach(s=>{s.occ=false;s.model=null})}});
+  if(S.tower&&!S.tower.active)selectTower(null);
+  layoutAll();computeStats();notify();log('sys',`تم ضبط السعة: ${n} برجاً لكل وكالة ← ${S.tot.cap} سيارة`)}
+
+/* ======================= CAMERA / VIEWS ======================= */
+let tween=null;
+function flyTo(p,t,dur=1.4){tween={p0:camera.position.clone(),t0:controls.target.clone(),p1:new T.Vector3(...p),t1:new T.Vector3(...t),k:0,dur}}
+const ease=k=>k<.5?4*k*k*k:1-Math.pow(-2*k+2,3)/2;
+function setRoof(v){S.roof=v;roofG.visible=v;notify()}
+const VIEWS={ext:{p:[175,100,205],t:[0,4,-8],roof:true},top:{p:[0,330,.1],t:[0,0,-10],roof:false},int:{p:[-8,4.5,42],t:[0,6,-22],roof:true}};
+function setView(n){S.view=n;S.rotate=false;controls.autoRotate=false;const v=VIEWS[n];setRoof(v.roof);flyTo(v.p,v.t);notify()}
+function hiliZone(ai){zonePlates.forEach((m,i)=>m.emissiveIntensity=i===ai?.4:.04)}
+function selectAgency(ai,fly){S.ag=ai;S.view='ag'+ai;hiliZone(ai);if(fly){const a=AG[ai];setRoof(false);flyTo([a.cx,46,a.cz+46],[a.cx,4,a.cz])}notify()}
+function selectTower(tw){S.tower=tw;if(tw){S.ag=tw.ai;hl.visible=true;hl.position.set(tw.x,(HT+1.2)/2,tw.z);hiliZone(tw.ai);S.slot=bayIndex(tw)}else hl.visible=false;notify()}
+function zoom(f){const d=camera.position.clone().sub(controls.target).multiplyScalar(f);camera.position.copy(controls.target).add(d)}
+function setNight(v){S.night=v;scene.background.copy(v?NIGHT:DAY);scene.fog.color.copy(scene.background);sun.intensity=v?.05:1.1;hemi.intensity=v?.14:.6;
+  inLights.forEach(l=>l.intensity=v?1.3:.9);yardLights.forEach(l=>l.intensity=v?1.8:0);stripM.emissiveIntensity=v?2.4:1.6;renderer.toneMappingExposure=v?1.25:1.05;scene.environment=v?ENV_NIGHT:ENV_DAY;notify()}
+const ray=new T.Raycaster(),ptr=new T.Vector2();let down=null;
+canvas.addEventListener('pointerdown',e=>{down=[e.clientX,e.clientY]});
+canvas.addEventListener('pointerup',e=>{if(!down||Math.hypot(e.clientX-down[0],e.clientY-down[1])>5)return;
+  const r=canvas.getBoundingClientRect();ptr.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);ray.setFromCamera(ptr,camera);
+  const hit=ray.intersectObjects(pickables.filter(p=>!p.userData.tower||p.userData.tower.active),false)[0];if(!hit)return;
+  const u=hit.object.userData;if(u.tower)selectTower(u.tower);else if(u.ag!==undefined){selectTower(null);selectAgency(u.ag,true)}});
+function resize(){const w=viewer.clientWidth,h=viewer.clientHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()}
+new ResizeObserver(resize).observe(viewer);resize();
+camera.position.set(...VIEWS.ext.p);controls.target.set(...VIEWS.ext.t);controls.update();
+const clock=new T.Clock();let frames=0;
+function loop(){requestAnimationFrame(loop);const dt=Math.min(clock.getDelta(),.1);
+  if(tween){tween.k+=dt/tween.dur;const k=ease(Math.min(tween.k,1));camera.position.lerpVectors(tween.p0,tween.p1,k);controls.target.lerpVectors(tween.t0,tween.t1,k);if(tween.k>=1)tween=null}
+  stepMovers(dt);autoStep(dt);controls.update();
+  const pulse=1.6+Math.sin(performance.now()/300)*.5;towers.forEach(tw=>{if(tw.active){tw.beaconMat.emissiveIntensity=pulse;tw.plate.visible=S.labels;tw.beam.visible=S.beams&&true}else{tw.plate.visible=false;tw.beam.visible=false}});
+  if(dirty){dirty=false;INS.forEach(m=>{m.instanceMatrix.needsUpdate=true;if(m.instanceColor)m.instanceColor.needsUpdate=true})}
+  renderer.render(scene,camera);if(++frames===2)document.getElementById('boot').style.display='none'}
+
+/* init */
+towers.forEach(tw=>{tw.active=tw.i<S.TPZ;if(tw.active)populate(tw)});
+{const w=new T.Color(1,1,1);for(let i=0;i<NC;i++)TYPES.forEach(k=>PAINT[k].setColorAt(i,w));for(let i=0;i<NC*3;i++)palM.setColorAt(i,w);for(let i=0;i<NT*FB;i++)frameM.setColorAt(i,w)}
+layoutAll();computeStats();loop();
+window.__lot={towers,S,storeCar,retrieveCar,movers};
+
+/* ======================= REACT UI ======================= */
+const fmtSince=ms=>{const m=Math.max(0,Math.floor((Date.now()-ms)/60000));return m<60?m+' د':Math.floor(m/60)+' س '+m%60+' د'};
+const fmtCap=n=>n.toLocaleString('en-US');
+
+function Toolbar(){useStore();
+  const b=(label,on,fn)=>html`<button className=${'tb'+(on?' on':'')} onClick=${fn}>${label}</button>`;
+  return html`<div className="toolbar">
+    <div className="grp">${b('🏢 خارجي',S.view==='ext',()=>{selectTower(null);setView('ext')})}${b('⬇ علوي',S.view==='top',()=>{selectTower(null);setView('top')})}${b('🚗 داخلي',S.view==='int',()=>{selectTower(null);setView('int')})}</div>
+    <div className="grp">${AG.map((a,i)=>html`<button key=${a.id} className=${'tb ag'+(S.view==='ag'+i?' on':'')} style=${{'--c':a.color}} onClick=${()=>{selectTower(null);selectAgency(i,true)}}><span className="dot"></span>${a.name}</button>`)}</div>
+    <div className="grp">${b('السقف',S.roof,()=>setRoof(!S.roof))}${b('الحساسات',S.beams,()=>{S.beams=!S.beams;notify()})}${b('الأرقام',S.labels,()=>{S.labels=!S.labels;notify()})}${b(S.night?'🌙 ليل':'☀ نهار',S.night,()=>setNight(!S.night))}</div>
+    <div className="grp">${b('⟳ 360°',S.rotate,()=>{S.rotate=!S.rotate;controls.autoRotate=S.rotate;notify()})}${b('＋',false,()=>zoom(.78))}${b('－',false,()=>zoom(1.28))}</div>
+  </div>`}
+
+function Popup(){useStore();const tw=S.tower;if(!tw)return null;const a=AG[tw.ai],free=SLOTS-tw.occN,bo=bayOcc(tw),sl=tw.slots[S.slot];
+  return html`<div className="popup" style=${{'--c':a.color,width:340}}>
+    <h4><span>برج ${tw.code} <span style=${{color:'var(--mut)',fontWeight:500,fontSize:13}}>${a.name}</span></span><button className="x" onClick=${()=>selectTower(null)}>×</button></h4>
+    <table><tbody>
+      <tr><td>حالة البرج (LED)</td><td><span className=${'led '+(free?'g':'r')}></span>${free?free+' موضع فارغ':'ممتلئ'}</td></tr>
+      <tr><td>مدخل البرج (LED)</td><td><span className=${'led '+(bo?'r':'g')}></span>${bo?'مشغول':'جاهز'} · ${bo?Math.round(tw.dist)+' cm':'≥400 cm'}</td></tr>
+      <tr><td>الحركة</td><td>${tw.rot?'يدور…':(tw.busy?'عملية جارية':'ثابت')} · عند المدخل: ${bayIndex(tw)+1}</td></tr>
+    </tbody></table>
+    <div className="sgrid" style=${{gridTemplateColumns:'repeat(6,1fr)',margin:'10px 0 6px'}}>${tw.slots.map((s,k)=>html`<button key=${k} className=${'sbtn '+(s.occ?'o':'f')+(S.slot===k?' sel':'')} onClick=${()=>{S.slot=k;notify()}}>${String(k+1).padStart(2,'0')}<small>${s.occ?s.model.slice(0,6):'—'}</small></button>`)}</div>
+    <div className="note" style=${{marginBottom:8}}>الموضع ${S.slot+1}: ${sl.occ?sl.model+' · منذ '+fmtSince(sl.since):'فارغ'}</div>
+    <div className="row">
+      <button className="btn" disabled=${tw.busy||!free} onClick=${()=>storeCar(tw)}>إدخال سيارة</button>
+      <button className="btn bad" disabled=${tw.busy||!sl.occ} onClick=${()=>retrieveCar(tw,S.slot)}>استدعاء الموضع ${S.slot+1}</button>
+      <button className="btn sec" disabled=${tw.busy||tw.rot} onClick=${()=>rotateTo(tw,S.slot)}>تدوير</button>
+    </div></div>`}
+
+function OLED({tw}){const ref=R.useRef();useStore();
+  R.useEffect(()=>{const c=ref.current.getContext('2d'),a=AG[tw.ai],free=SLOTS-tw.occN;c.imageSmoothingEnabled=false;
+    c.fillStyle='#000';c.fillRect(0,0,128,64);c.fillStyle='#d9f1ff';c.font='bold 10px monospace';c.fillText(tw.code+' '+a.name.slice(0,3),2,10);c.fillRect(0,12,128,1);
+    c.font='bold 18px monospace';c.fillText('FREE '+String(free).padStart(2,' ')+'/12',2,32);
+    c.strokeStyle='#d9f1ff';c.strokeRect(2.5,38.5,123,7);c.fillRect(4,40,Math.round(119*tw.occN/12),4);
+    c.font='10px monospace';c.fillText('BAY:'+(bayOcc(tw)?'BUSY ':'READY')+' P'+String(bayIndex(tw)+1).padStart(2,'0'),2,58);c.fillText('WiFi',104,58)});
+  return html`<canvas ref=${ref} width="128" height="64" className="oled"></canvas>`}
+
+function Overview(){const a=AG[S.ag],z=S.Z[S.ag],tws=towers.filter(t=>t.ai===S.ag&&t.active),cars=[];
+  tws.forEach(t=>t.slots.forEach((s,k)=>{if(s.occ)cars.push({t,k,s})}));
+  return html`<div style=${{display:'flex',flexDirection:'column',gap:10}}>
+    <div className="sec" style=${{borderTop:'3px solid '+a.color}}>
+      <h3>${a.name} · ${a.ar} <span style=${{color:'var(--mut)',fontWeight:500,fontSize:12}}>(${z.occ} سيارة / ${z.cap} · ${z.towers} برج)</span></h3>
+      <div className="row" style=${{marginBottom:10}}>
+        <button className="btn" onClick=${()=>actEnter(S.ag)}>＋ دخول سيارة</button>
+        <button className="btn bad" onClick=${()=>actExit(S.ag)}>－ خروج سيارة</button>
+        <span className="note">فارغ: <b className="ok">${z.free}</b> · مشغول: <b style=${{color:'var(--bad)'}}>${z.occ}</b> · ${z.pct}%</span></div>
+      <div className="sgrid" style=${{gridTemplateColumns:'repeat(5,1fr)'}}>${tws.map(t=>{const f=SLOTS-t.occN,full=f===0;return html`<button key=${t.code} className=${'sbtn '+(full?'o':'f')+(S.tower===t?' sel':'')} style=${{background:full?'#a82424':f<=3?'#9a6a10':'#12823f'}} onClick=${()=>{selectTower(t);const a2=AG[t.ai];flyTo([t.x,22,t.z+t.fz*24],[t.x,6,t.z],1.1);setRoof(false)}}>T${String(t.i+1).padStart(2,'0')}<small>${f} فارغ</small></button>`})}</div>
+      <div className="note" style=${{marginTop:6}}>كل زر = برج دوّار بسعة 12 سيارة · اضغط لعرض الأبراج والتكبير عليه</div>
+    </div>
+    <div className="sec"><h3>سيارات الوكالة (${cars.length})</h3>
+      <div style=${{maxHeight:230,overflow:'auto'}}><table className="t"><thead><tr><th>البرج</th><th>الموضع</th><th>الطراز</th><th>المدة</th></tr></thead><tbody>
+        ${cars.slice(0,120).map(c=>html`<tr key=${c.t.code+c.k} onClick=${()=>{selectTower(c.t);S.slot=c.k;notify()}} style=${{cursor:'pointer'}}><td className="mono">${c.t.code}</td><td>${c.k+1}</td><td>${c.s.model}</td><td>${fmtSince(c.s.since)}</td></tr>`)}</tbody></table></div>
+      ${cars.length>120?html`<div className="note">يعرض أول 120 سيارة فقط.</div>`:null}</div></div>`}
+
+const SKETCH=`// ESP32 tower node — reference sketch (NOT tested on hardware)
+// Monitoring only. Motors/chain drive stay on the tower's own PLC/VFD
+// with its safety circuit; the ESP32 never drives the motor directly.
+#include <WiFi.h>
+#include <Wire.h>
+#include <PCF8574.h>              // 2x PCF8574: 12 pallet-present sensors
+#include <Adafruit_SSD1306.h>
+const int TRIG=23, ECHO=34;       // HC-SR04 at the entry bay (ECHO via divider)
+const int HOME=35;                // hall sensor: pallet #1 at the bay
+const int LED_TOWER_G=25, LED_TOWER_R=26, LED_BAY_G=27, LED_BAY_R=14;
+PCF8574 inA(0x20), inB(0x21);
+Adafruit_SSD1306 oled(128,64,&Wire,-1);
+
+float bayCm(){
+  digitalWrite(TRIG,LOW); delayMicroseconds(2);
+  digitalWrite(TRIG,HIGH); delayMicroseconds(10); digitalWrite(TRIG,LOW);
+  long us=pulseIn(ECHO,HIGH,25000);
+  return us ? us*0.0343f/2 : 400;
+}
+void loop(){
+  uint16_t m = inA.read8() | ((uint16_t)(inB.read8() & 0x0F) << 8);
+  int occ = __builtin_popcount(m & 0x0FFF);
+  float d = bayCm();
+  static bool bay=false; bay = bay ? (d<140) : (d<100);   // hysteresis
+  digitalWrite(LED_TOWER_G, occ<12);  digitalWrite(LED_TOWER_R, occ>=12);
+  digitalWrite(LED_BAY_G,  !bay);     digitalWrite(LED_BAY_R,   bay);
+  // oled: FREE (12-occ)/12 | BAY | position
+  // POST {"tower":"TOY-T05","occ":occ,"mask":m,"bay":bay,"d":d} to dashboard
+  delay(500);
+}`;
+function Hardware(){const tw=S.tower||towers.find(t=>t.ai===S.ag&&t.active),a=AG[S.ag];
+  if(!tw)return html`<div className="note">لا توجد أبراج.</div>`;
+  const payload=JSON.stringify({tower:tw.code,zone:a.name,rssi:-58,free:SLOTS-tw.occN,occupied:tw.occN,bay:bayOcc(tw)?1:0,bay_cm:Math.round(tw.dist),pos:bayIndex(tw)+1,pallets:tw.slots.map(s=>s.occ?1:0).join('')});
+  return html`<div style=${{display:'flex',flexDirection:'column',gap:10}}>
+    <div className="sec"><h3>شاشة OLED للبرج ${tw.code}</h3><${OLED} tw=${tw}/>
+      <div className="note" style=${{marginTop:6}}>اختر برجاً من الشبكة (أو بالضغط عليه في المشهد) لتبديل العقدة.</div></div>
+    <div className="sec"><h3>حمولة Wi-Fi (JSON)</h3><pre className="mono">${payload}</pre></div>
+    <div className="sec"><h3>مبدأ العمل (Rotary Smart Parking)</h3>
+      <ul className="pins">
+        <li>كل برج = 12 باليت معلّقة بسلسلة تدور في حلقة رأسية، والسيارة تقف على الباليت عند المدخل الأرضي.</li>
+        <li>عند طلب سيارة يدور البرج بأقصر اتجاه حتى ينزل الباليت المطلوب إلى المدخل، ثم تخرج السيارة.</li>
+        <li>عدد الأبراج: ${S.tot.towers} برجاً × 12 = ${fmtCap(S.tot.cap)} سيارة (قابل للضبط من الشريط الجانبي).</li>
+      </ul></div>
+    <div className="sec"><h3>تجهيزات كل برج (عقدة ESP32 لكل برج)</h3>
+      <ul className="pins">
+        <li>حساس HC-SR04 / JSN-SR04T عند المدخل: TRIG GPIO 23 · ECHO GPIO 34 (مقسّم جهد)</li>
+        <li>12 حساس وجود للباليتات عبر 2× PCF8574 (I²C: SDA 21 · SCL 22)</li>
+        <li>حساس Hall لموضع المرجع (GPIO 35)</li>
+        <li>LED البرج: أخضر GPIO 25 / أحمر 26 — LED المدخل: أخضر 27 / أحمر 14</li>
+        <li>OLED SSD1306 على I²C (0x3C) · Wi-Fi إلى لوحة التحكم (HTTP/WebSocket/MQTT)</li>
+        <li>المحرك والسلسلة والسلامة تبقى على PLC/VFD الخاص بالبرج — الـESP32 للمراقبة والتقارير فقط</li>
+      </ul></div>
+    <details className="sec"><summary>كود Arduino مرجعي</summary><pre>${SKETCH}</pre></details>
+    <div className="sec"><h3>ما هو فعلي وما هو محاكاة</h3>
+      <div className="note"><b className="ok">فعلي:</b> نموذج 3D تفاعلي، ${S.tot.towers} برجاً دواراً بحركة حقيقية للباليتات، منطق دخول/خروج بالتدوير الأقصر، لوحة React، تحكم بالسعة.<br/>
+      <b className="sm">محاكاة:</b> قراءات الحساسات والـESP32 وWi-Fi وOLED افتراضية؛ الأبراج الدوّارة مُبسَّطة هندسياً (بلا سلاسل/محركات مفصّلة)؛ لا اصطدام بين السيارات المتحركة.</div></div>
+  </div>`}
+function LogTab(){return html`<div className="log">${S.log.length?S.log.map((e,i)=>html`<div key=${i} className=${e.kind}><span className="mono" style=${{color:'var(--mut)'}}>${e.t.toLocaleTimeString('en-GB')}</span> &nbsp;${e.msg}</div>`):html`<div className="sys">لا أحداث بعد.</div>`}</div>`}
+
+function Panel(){useStore();const[tab,setTab]=R.useState('ag');const t=S.tot;
+  return html`<div className="hd"><div><h1>Warehouse — Smart Rotary Parking<small>أبراج مواقف دوّارة آلية · ${AG.length} وكالات · ${fmtCap(t.cap)} سيارة</small></h1></div>
+    <div className="chips"><span className="chip sim">SIMULATION</span><span className="chip wifi">● Wi-Fi · ${t.towers} ESP32 nodes</span></div></div>
+   <div className="kpis">
+     <div className="kpi"><b>${fmtCap(t.cap)}</b><span>سعة المستودع</span></div>
+     <div className="kpi"><b style=${{color:'var(--bad)'}}>${fmtCap(t.occ)}</b><span>مشغولة</span></div>
+     <div className="kpi"><b style=${{color:'var(--ok)'}}>${fmtCap(t.free)}</b><span>فارغة</span></div>
+     <div className="kpi"><b>${t.pct}%</b><span>نسبة الإشغال</span></div></div>
+   <div className="sec"><div className="row" style=${{justifyContent:'space-between'}}><b style=${{fontSize:13}}>السعة: ${S.TPZ} برج/وكالة</b><span className="note">${t.towers} برجاً × 12 = ${fmtCap(t.cap)} سيارة</span></div>
+     <input className="rng" type="range" min="5" max="9" step="1" value=${S.TPZ} style=${{width:'100%',marginTop:6}} onChange=${e=>setTPZ(+e.target.value)}/>
+     <div className="note" style=${{display:'flex',justifyContent:'space-between'}}><span>${fmtCap(AG.length*12*5)}</span><span>${fmtCap(AG.length*12*9)}</span></div></div>
+   <div className="agrid">${AG.map((a,i)=>{const z=S.Z[i];return html`<button key=${a.id} className=${'acard'+(S.ag===i?' on':'')} style=${{'--c':a.color}} onClick=${()=>{selectTower(null);selectAgency(i,true)}}>
+      <div className="ah"><b>${a.name}</b><span>${a.ar}</span></div>
+      <div className="bar"><u style=${{width:z.pct+'%'}}></u></div>
+      <div className="am"><span>${z.occ}/${z.cap}</span><span>${z.free} فارغ</span><span>${z.pct}%</span></div></button>`})}</div>
+   <div className="sec"><div className="row">
+      <button className=${'btn'+(S.auto?'':' sec')} onClick=${()=>{S.auto=!S.auto;log('sys',S.auto?'بدأت المحاكاة التلقائية':'أُوقفت المحاكاة التلقائية');notify()}}>${S.auto?'⏸ إيقاف المحاكاة التلقائية':'▶ تشغيل المحاكاة التلقائية'}</button>
+      <span className="note">${movers.length} سيارة تتحرك · ${towers.filter(x=>x.rot).length} برج يدور</span></div></div>
+   <div className="tabs">
+     <button className=${'tab'+(tab==='ag'?' on':'')} onClick=${()=>setTab('ag')}>تفاصيل الوكالة</button>
+     <button className=${'tab'+(tab==='hw'?' on':'')} onClick=${()=>setTab('hw')}>ESP32 والأجهزة</button>
+     <button className=${'tab'+(tab==='lg'?' on':'')} onClick=${()=>setTab('lg')}>السجل</button></div>
+   ${tab==='ag'?html`<${Overview}/>`:tab==='hw'?html`<${Hardware}/>`:html`<${LogTab}/>`}`}
+
+ReactDOM.createRoot(document.getElementById('toolbar-root')).render(html`<${Toolbar}/>`);
+ReactDOM.createRoot(document.getElementById('popup-root')).render(html`<${Popup}/>`);
+ReactDOM.createRoot(document.getElementById('panel-root')).render(html`<${Panel}/>`);
+selectAgency(0,false);log('sys',`تمت التهيئة: ${S.tot.towers} برجاً دواراً · سعة ${S.tot.cap} سيارة`);
+})();
+</script>
+</body>
+</html>
